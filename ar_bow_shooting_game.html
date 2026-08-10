@@ -1,0 +1,1612 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AR ยิงธนูพิชิตระบบร่างกาย</title>
+  
+  <!-- Google Font Mitr -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- MediaPipe Hands & Camera Utils CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    * {
+      font-family: 'Mitr', sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #0f172a;
+      color: #ffffff;
+    }
+
+    /* Video feed styling for background AR */
+    #webcam-feed {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1); /* Mirror view for natural interaction */
+      z-index: 1;
+    }
+
+    /* Canvas for MediaPipe Hand Skeleton Overlay */
+    #hand-skeleton-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+      pointer-events: none;
+      transform: scaleX(-1); /* Mirrored to match video */
+    }
+
+    /* Three.js Canvas */
+    #three-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    /* 2D HTML Floating Word Labels Canvas Overlay Layer */
+    #labels-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 4;
+      pointer-events: none;
+    }
+
+    .word-label {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      background: rgba(15, 23, 42, 0.85);
+      border: 2px solid #38bdf8;
+      box-shadow: 0 4px 15px rgba(56, 189, 248, 0.4);
+      color: #ffffff;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-weight: 600;
+      font-size: 1.1rem;
+      white-space: nowrap;
+      transition: border-color 0.2s, background 0.2s, transform 0.1s;
+      pointer-events: none;
+    }
+
+    /* Physical Interactive Button Styles */
+    .btn-3d {
+      transition: all 0.1s ease;
+      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.3);
+      position: relative;
+    }
+    .btn-3d:active {
+      transform: translateY(4px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+    }
+
+    /* Toggle Switches */
+    .toggle-btn {
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.4);
+    }
+    .toggle-btn.active {
+      background-color: #22c55e;
+      border-color: #16a34a;
+      color: #ffffff;
+    }
+    .toggle-btn.inactive {
+      background-color: #374151;
+      border-color: #1f2937;
+      color: #9ca3af;
+    }
+    .toggle-btn:active {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+    }
+
+    /* Keyframe Animations */
+    @keyframes pulseGlow {
+      0%, 100% { filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.8)); }
+      50% { filter: drop-shadow(0 0 20px rgba(56, 189, 248, 1)); }
+    }
+
+    .glow-effect {
+      animation: pulseGlow 2s infinite;
+    }
+
+    /* Center Score Popup Animation */
+    @keyframes scorePop {
+      0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+      30% { opacity: 1; transform: translate(-50%, -50%) scale(1.3); }
+      70% { opacity: 1; transform: translate(-50%, -50%) scale(1.0); }
+      100% { opacity: 0; transform: translate(-50%, -60%) scale(0.8); }
+    }
+
+    .animate-score-popup {
+      animation: scorePop 1.1s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    /* Vertical Power Charge Bar styling */
+    #charge-bar-container {
+      position: absolute;
+      z-index: 10;
+      width: 24px;
+      height: 180px;
+      background: rgba(15, 23, 42, 0.7);
+      border: 2px solid #38bdf8;
+      border-radius: 12px;
+      padding: 3px;
+      display: flex;
+      flex-direction: column-reverse;
+      overflow: hidden;
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.5);
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    #charge-bar-fill {
+      width: 100%;
+      height: 0%;
+      background: linear-gradient(to top, #22c55e, #eab308, #ef4444);
+      border-radius: 8px;
+      transition: height 0.05s linear;
+    }
+  </style>
+</head>
+<body class="relative min-h-screen w-screen overflow-hidden bg-slate-900">
+
+  <!-- Background AR Video Feed -->
+  <video id="webcam-feed" playsinline muted></video>
+
+  <!-- MediaPipe Hand Skeleton Debug Canvas -->
+  <canvas id="hand-skeleton-canvas"></canvas>
+
+  <!-- ThreeJS 3D Stage Canvas -->
+  <canvas id="three-canvas"></canvas>
+
+  <!-- 2D HTML Word Labels Overlay Layer -->
+  <div id="labels-container"></div>
+
+  <!-- Vertical Bow Charge Power Bar UI -->
+  <div id="charge-bar-container" class="hidden opacity-0">
+    <div id="charge-bar-fill"></div>
+    <div id="charge-bar-text" class="absolute -right-14 top-1/2 -translate-y-1/2 text-yellow-300 font-bold text-lg drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]">
+      0%
+    </div>
+  </div>
+
+  <!-- Big Central Floating Score Popup (+10 / -5) -->
+  <div id="score-popup" class="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none hidden text-7xl font-extrabold drop-shadow-[0_5px_15px_rgba(0,0,0,0.8)]">
+    +10
+  </div>
+
+  <!-- Start Screen & System Check Modal -->
+  <div id="start-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4">
+    <div class="max-w-xl w-full bg-slate-900/90 border-2 border-cyan-500/50 rounded-3xl p-6 md:p-8 shadow-2xl text-center flex flex-col items-center relative overflow-hidden">
+      <!-- Decorative background lights -->
+      <div class="absolute -top-16 -left-16 w-32 h-32 bg-cyan-500/20 rounded-full blur-2xl"></div>
+      <div class="absolute -bottom-16 -right-16 w-32 h-32 bg-emerald-500/20 rounded-full blur-2xl"></div>
+
+      <h1 class="text-3xl md:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-cyan-300 to-emerald-400 mb-2 drop-shadow-lg">
+        🏹 AR ยิงธนูพิชิตระบบร่างกาย
+      </h1>
+      <p class="text-slate-300 text-sm md:text-base mb-6">
+        ใช้อมือซ้ายถือคันธนู มือขวาดึงสายธนูเพื่อยิงเฉพาะ <span class="text-emerald-400 font-bold underline decoration-wavy">"คำกริยาเกี่ยวกับร่างกาย"</span> จากผลไม้ที่ตกลงมา!
+      </p>
+
+      <!-- Rules Box -->
+      <div class="w-full bg-slate-800/80 rounded-2xl p-4 text-left border border-slate-700 mb-6 text-xs md:text-sm text-slate-300 space-y-2">
+        <p class="font-bold text-amber-300 text-sm md:text-base">📜 กติกาการเล่น:</p>
+        <div class="flex items-start gap-2">
+          <span>1.</span> <span><b>โซนฝั่งซ้าย (1/4 จอ):</b> ผลไม้คำศัพท์ตกลงมา 3 ลูก (คำกริยาร่างกาย 1, คำนามหลอก 2)</span>
+        </div>
+        <div class="flex items-start gap-2">
+          <span>2.</span> <span><b>โซนฝั่งขวา (ครึ่งจอขวา):</b> มือซ้ายถือคันธนู คันธนูจะถูกล็อกไม่ให้ข้ามไปฝั่งซ้าย</span>
+        </div>
+        <div class="flex items-start gap-2">
+          <span>3.</span> <span><b>ท่าทางมือขวา:</b> <b>กำมือ</b> = เริ่มดึงสายธนู / <b>แบมือ</b> = ปล่อยลูกธนู</span>
+        </div>
+        <div class="flex items-start gap-2">
+          <span>4.</span> <span><b>การคิดคะแนน:</b> ยิงถูกกริยาร่างกาย <b class="text-emerald-400">+10</b> / ยิงถูกคำนามหลอก <b class="text-rose-400">-5</b> / กริยาตกพื้น <b class="text-rose-400">-5</b></span>
+        </div>
+      </div>
+
+      <!-- System Check UI Container -->
+      <div class="w-full bg-slate-950/60 rounded-2xl p-4 border border-slate-800 mb-6 space-y-3">
+        <h3 class="text-slate-200 font-bold text-sm md:text-base text-left flex items-center gap-2">
+          <span>⚙️</span> ตรวจสอบระบบก่อนเริ่มเกม
+        </h3>
+        
+        <!-- Check Item 1: Camera -->
+        <div class="flex items-center justify-between bg-slate-800/50 p-3 rounded-xl border border-slate-700/50">
+          <span class="text-sm font-medium text-slate-300">1. เปิดใช้งานกล้อง</span>
+          <div id="check-camera-status" class="flex items-center gap-2 text-amber-400 font-semibold text-xs md:text-sm">
+            <svg id="camera-spinner" class="animate-spin h-4 w-4 text-amber-400 hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <span id="camera-status-text">ยังไม่ได้เริ่ม</span>
+          </div>
+        </div>
+
+        <!-- Check Item 2: AI Track -->
+        <div class="flex items-center justify-between bg-slate-800/50 p-3 rounded-xl border border-slate-700/50">
+          <span class="text-sm font-medium text-slate-300">2. โหลด AI Track มือ (MediaPipe)</span>
+          <div id="check-ai-status" class="flex items-center gap-2 text-amber-400 font-semibold text-xs md:text-sm">
+            <svg id="ai-spinner" class="animate-spin h-4 w-4 text-amber-400 hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+            <span id="ai-status-text">ยังไม่ได้เริ่ม</span>
+          </div>
+        </div>
+
+        <!-- Error Message Container -->
+        <div id="system-error-msg" class="hidden text-rose-400 text-xs text-left bg-rose-950/40 p-2.5 rounded-lg border border-rose-800/60">
+          ⚠️ ไม่สามารถเปิดกล้องได้ โปรดอนุญาตให้สิทธิ์การใช้งานกล้องในเบราว์เซอร์ แล้วลองใหม่อีกครั้ง
+        </div>
+      </div>
+
+      <!-- Control Buttons in Modal -->
+      <div class="flex gap-4 w-full justify-center">
+        <button id="btn-check-system" class="btn-3d w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-base md:text-lg border-b-4 border-blue-800 active:border-b-0">
+          🔍 ตรวจสอบกล้องและโหลด AI Track
+        </button>
+        <button id="btn-start-game" class="btn-3d hidden w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-base md:text-lg border-b-4 border-emerald-800 active:border-b-0 glow-effect">
+          🚀 เริ่มเกมทันที
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main HUD Layer -->
+  <div id="game-hud" class="fixed inset-0 z-40 pointer-events-none flex flex-col justify-between p-4 hidden">
+    
+    <!-- Zone Boundary Overlays -->
+    <!-- Left Zone 1/4 -->
+    <div class="absolute left-0 top-0 bottom-0 w-1/4 border-r-2 border-dashed border-cyan-400/30 bg-cyan-500/5 pointer-events-none flex items-end justify-center pb-4">
+      <span class="text-xs text-cyan-300/60 bg-slate-900/80 px-2 py-1 rounded-md border border-cyan-500/20">โซนผลไม้ตกลงมา (1/4)</span>
+    </div>
+    <!-- Right Zone Half Boundary Line -->
+    <div class="absolute right-0 top-0 bottom-0 w-1/2 border-l-2 border-dashed border-amber-400/30 bg-amber-500/5 pointer-events-none flex items-end justify-center pb-4">
+      <span class="text-xs text-amber-300/60 bg-slate-900/80 px-2 py-1 rounded-md border border-amber-500/20">โซนถือคันธนูผู้เล่น (ขอบเขตห้ามข้าม)</span>
+    </div>
+
+    <!-- Top HUD Banner -->
+    <div class="w-full flex flex-col items-center gap-2 pointer-events-auto">
+      <div class="flex items-center justify-between w-full max-w-4xl bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-2xl px-4 py-2.5 shadow-xl text-white">
+        
+        <!-- Score Card -->
+        <div class="flex items-center gap-2 bg-slate-800/80 px-3.5 py-1.5 rounded-xl border border-slate-700">
+          <span class="text-amber-400 text-xl">⭐</span>
+          <div class="flex flex-col">
+            <span class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">คะแนน</span>
+            <span id="hud-score" class="text-xl font-black text-amber-300 leading-none">0</span>
+          </div>
+        </div>
+
+        <!-- Question Counter -->
+        <div class="flex items-center gap-2 bg-slate-800/80 px-3.5 py-1.5 rounded-xl border border-slate-700">
+          <span class="text-cyan-400 text-xl">🎯</span>
+          <div class="flex flex-col">
+            <span class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">ข้อที่</span>
+            <span id="hud-question" class="text-xl font-black text-cyan-300 leading-none">0/15</span>
+          </div>
+        </div>
+
+        <!-- Timer Card -->
+        <div class="flex items-center gap-2 bg-slate-800/80 px-3.5 py-1.5 rounded-xl border border-slate-700">
+          <span class="text-emerald-400 text-xl">⏱️</span>
+          <div class="flex flex-col">
+            <span class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">เวลา</span>
+            <span id="hud-timer" class="text-xl font-black text-emerald-300 leading-none">00:00</span>
+          </div>
+        </div>
+
+        <!-- Hand Status Badge -->
+        <div class="hidden sm:flex items-center gap-2 bg-slate-800/80 px-3.5 py-1.5 rounded-xl border border-slate-700">
+          <span class="text-purple-400 text-xl">✋</span>
+          <div class="flex flex-col text-xs">
+            <span class="text-[10px] text-slate-400 font-semibold">สถานะมือ</span>
+            <span id="hud-hand-status" class="font-bold text-purple-300">ซ้าย: - | ขวา: -</span>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Sub-Timer Notification Text Area (As specified: Below timer) -->
+      <div id="hud-sub-notice" class="bg-slate-900/90 border border-cyan-500/40 text-cyan-300 font-bold px-6 py-1.5 rounded-full text-sm md:text-base shadow-lg transition-all duration-300 transform scale-100 opacity-100">
+        พร้อมยิง! เล็งแล้วปล่อยสายธนู
+      </div>
+    </div>
+
+    <!-- Right Side Utility Control Buttons -->
+    <div class="fixed right-4 top-24 flex flex-col gap-3 pointer-events-auto z-40">
+      
+      <!-- Swap Hands Toggle -->
+      <button id="btn-toggle-swap" class="toggle-btn inactive px-3 py-2 rounded-xl border-2 text-xs font-bold flex items-center gap-1.5 shadow-md">
+        <span>🔄 สลับมือ:</span>
+        <span id="swap-status-text">ปิด</span>
+      </button>
+
+      <!-- Skeleton Landmarks Toggle -->
+      <button id="btn-toggle-skeleton" class="toggle-btn active px-3 py-2 rounded-xl border-2 text-xs font-bold flex items-center gap-1.5 shadow-md">
+        <span>📍 จุดมือ:</span>
+        <span id="skeleton-status-text">เปิด</span>
+      </button>
+
+      <!-- Audio Toggle -->
+      <button id="btn-toggle-sound" class="toggle-btn active px-3 py-2 rounded-xl border-2 text-xs font-bold flex items-center gap-1.5 shadow-md">
+        <span>🔊 เสียง:</span>
+        <span id="sound-status-text">เปิด</span>
+      </button>
+
+      <!-- Restart Button -->
+      <button id="btn-hud-restart" class="btn-3d bg-rose-600 hover:bg-rose-500 border-b-4 border-rose-800 text-white px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 shadow-md active:border-b-0">
+        <span>🔄 เริ่มใหม่</span>
+      </button>
+    </div>
+
+  </div>
+
+  <!-- Game Over Summary Modal -->
+  <div id="game-over-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-lg p-4 hidden">
+    <div class="max-w-md w-full bg-slate-900 border-2 border-amber-500/50 rounded-3xl p-8 shadow-2xl text-center flex flex-col items-center relative overflow-hidden">
+      
+      <div class="text-6xl mb-2 animate-bounce">🏆</div>
+      <h2 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 mb-1">
+        จบการแข่งขัน!
+      </h2>
+      <p class="text-slate-400 text-sm mb-6">คุณได้ทำการพิชิตระบบร่างกายเรียบร้อยแล้ว</p>
+
+      <div class="w-full bg-slate-800/80 rounded-2xl p-5 border border-slate-700/80 mb-6 space-y-4">
+        <div class="flex justify-between items-center text-slate-300">
+          <span class="font-medium">คะแนนรวมทั้งหมด</span>
+          <span id="final-score-text" class="text-3xl font-black text-amber-400">0</span>
+        </div>
+        <div class="h-px bg-slate-700 w-full"></div>
+        <div class="flex justify-between items-center text-slate-300 text-sm">
+          <span>เวลาที่ใช้ไป</span>
+          <span id="final-time-text" class="font-bold text-emerald-400">00:00</span>
+        </div>
+        <div class="flex justify-between items-center text-slate-300 text-sm">
+          <span>จำนวนข้อที่ยิง</span>
+          <span class="font-bold text-cyan-400">15 / 15 ข้อ</span>
+        </div>
+      </div>
+
+      <button id="btn-play-again" class="btn-3d w-full py-4 rounded-2xl bg-gradient-to-r from-amber-500 to-emerald-500 hover:from-amber-400 hover:to-emerald-400 text-white font-extrabold text-lg border-b-4 border-amber-800 active:border-b-0 glow-effect">
+        🔄 เล่นใหม่อีกครั้ง
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. CONFIG & GAME DATASET
+    // ==========================================
+    
+    // Target Body Organ Terms (Target "คำกริยา" class in game theme)
+    const BODY_TARGET_WORDS = [
+      "หัวใจ", "ปอด", "สมอง", "กระเพาะอาหาร", "ลำไส้",
+      "ตับ", "ไต", "หลอดเลือด", "หลอดลม", "กระดูก",
+      "กล้ามเนื้อ", "ผิวหนัง", "ฟัน", "ลิ้น", "จมูก",
+      "หู", "ตา", "หลอดอาหาร", "ไขสันหลัง", "กะบังลม"
+    ];
+
+    // Distractor Noun Words
+    const DISTRACTOR_WORDS = [
+      "บ้าน", "โรงเรียน", "หนังสือ", "โต๊ะ", "ดินสอ",
+      "รถ", "ต้นไม้", "เก้าอี้", "โทรศัพท์", "กระเป๋า",
+      "รองเท้า", "จักรยาน", "ลูกบอล", "แก้วน้ำ", "นาฬิกา",
+      "พัดลม", "คอมพิวเตอร์", "โทรทัศน์", "ช้อน", "จาน"
+    ];
+
+    const TOTAL_QUESTIONS = 15;
+
+    // Game Runtime State Object
+    const state = {
+      isAudioMuted: false,
+      showSkeleton: true,
+      swapHands: false,
+      gameRunning: false,
+      score: 0,
+      currentQuestionIndex: 0,
+      startTime: 0,
+      elapsedSeconds: 0,
+      timerInterval: null,
+      
+      // Hand tracking & gesture state
+      leftHandPos: { x: 0.75, y: 0.5, detected: false }, // Bow hand (Normalized 0..1)
+      rightHandPos: { x: 0.85, y: 0.5, detected: false }, // String hand
+      rightHandGesture: "NONE", // "FIST" (กำมือ), "OPEN" (แบมือ), "HALF" (กึ่งแบ)
+      
+      // Pulling anti-lost tracking buffer logic
+      isPulling: false,
+      lastPullTime: 0,
+      pullPower: 0, // 0.0 to 1.0
+      lastChargedPower: 0, // Remember power before potential tracking drop
+      pullBufferTimer: null,
+      
+      // Question round state
+      questionActive: false,
+      targetFruitObj: null,
+      fruitsList: [],
+      arrowsList: []
+    };
+
+    // ==========================================
+    // 2. SYNTHESIZED WEB AUDIO API SOUND MANAGER
+    // ==========================================
+    class SoundManager {
+      constructor() {
+        this.ctx = null;
+        this.chargeOsc = null;
+        this.chargeGain = null;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioContextClass();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playTone(freq, type, duration, startVol = 0.3, endVol = 0.001) {
+        if (state.isAudioMuted) return;
+        this.init();
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          gain.gain.setValueAtTime(startVol, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(endVol, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch(e) {}
+      }
+
+      // SFX 1: Button Click
+      playClick() {
+        this.playTone(600, 'sine', 0.08, 0.2);
+      }
+
+      // SFX 2: Toggle Switch
+      playToggle() {
+        this.playTone(800, 'triangle', 0.1, 0.25);
+      }
+
+      // SFX 3: Camera Check Start
+      playCamStart() {
+        this.playTone(400, 'sine', 0.15, 0.2);
+      }
+
+      // SFX 4: Camera Ready
+      playCamReady() {
+        this.playTone(523.25, 'sine', 0.2, 0.3); // C5
+      }
+
+      // SFX 5: AI Track Ready
+      playAiReady() {
+        this.playTone(659.25, 'sine', 0.2, 0.3); // E5
+      }
+
+      // SFX 6: System Ready
+      playSystemReady() {
+        if (state.isAudioMuted) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        [523.25, 659.25, 783.99, 1046.50].forEach((freq, idx) => {
+          setTimeout(() => this.playTone(freq, 'triangle', 0.2, 0.25), idx * 80);
+        });
+      }
+
+      // SFX 7: Game Start
+      playGameStart() {
+        this.playTone(880, 'square', 0.3, 0.2);
+      }
+
+      // SFX 8 & 9: Dynamic Charging Tone
+      startChargeSound() {
+        if (state.isAudioMuted) return;
+        this.init();
+        if (this.chargeOsc) return; // Already playing
+        try {
+          this.chargeOsc = this.ctx.createOscillator();
+          this.chargeGain = this.ctx.createGain();
+          this.chargeOsc.type = 'sawtooth';
+          this.chargeOsc.frequency.setValueAtTime(150, this.ctx.currentTime);
+          this.chargeGain.gain.setValueAtTime(0.05, this.ctx.currentTime);
+          this.chargeOsc.connect(this.chargeGain);
+          this.chargeGain.connect(this.ctx.destination);
+          this.chargeOsc.start();
+        } catch(e){}
+      }
+
+      updateChargeSound(powerPercent) {
+        if (!this.chargeOsc || state.isAudioMuted) return;
+        const targetFreq = 200 + (powerPercent * 600); // 200Hz -> 800Hz
+        this.chargeOsc.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.05);
+        this.chargeGain.gain.setTargetAtTime(0.05 + (powerPercent * 0.1), this.ctx.currentTime, 0.05);
+      }
+
+      stopChargeSound() {
+        if (this.chargeOsc) {
+          try {
+            this.chargeGain.gain.setValueAtTime(0, this.ctx.currentTime);
+            this.chargeOsc.stop();
+            this.chargeOsc.disconnect();
+          } catch(e){}
+          this.chargeOsc = null;
+          this.chargeGain = null;
+        }
+      }
+
+      // SFX 10: Release Bow (Arrow release twang)
+      playArrowRelease() {
+        this.stopChargeSound();
+        if (state.isAudioMuted) return;
+        this.init();
+        // Noise buffer for snap sound
+        const bufferSize = this.ctx.sampleRate * 0.1;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1200;
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.4, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.1);
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start();
+      }
+
+      // SFX 11: Insufficient Power
+      playLowPower() {
+        this.stopChargeSound();
+        this.playTone(120, 'sawtooth', 0.2, 0.3);
+      }
+
+      // SFX 12: Hit Target (+10)
+      playHitTarget() {
+        if (state.isAudioMuted) return;
+        this.init();
+        [523.25, 659.25, 783.99, 1046.50].forEach((f, i) => {
+          setTimeout(() => this.playTone(f, 'sine', 0.25, 0.3), i * 60);
+        });
+      }
+
+      // SFX 13: Hit Distractor (-5)
+      playHitDistractor() {
+        if (state.isAudioMuted) return;
+        this.init();
+        [300, 220].forEach((f, i) => {
+          setTimeout(() => this.playTone(f, 'sawtooth', 0.25, 0.3), i * 100);
+        });
+      }
+
+      // SFX 14: Target Fell to Floor
+      playTargetFell() {
+        this.playTone(180, 'triangle', 0.3, 0.25);
+      }
+
+      // SFX 15: Arrow Stick to Edge
+      playArrowStick() {
+        this.playTone(250, 'square', 0.08, 0.2);
+      }
+
+      // SFX 16: Next Question
+      playNextQuestion() {
+        this.playTone(783.99, 'sine', 0.15, 0.2);
+      }
+
+      // SFX 17: Game Over
+      playGameOver() {
+        if (state.isAudioMuted) return;
+        this.init();
+        [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => {
+          setTimeout(() => this.playTone(f, 'triangle', 0.4, 0.3), i * 120);
+        });
+      }
+
+      // SFX 18: Sound Mute/Unmute
+      playMuteToggle() {
+        this.playTone(500, 'sine', 0.08, 0.2);
+      }
+    }
+
+    const audio = new SoundManager();
+
+    // ==========================================
+    // 3. THREE.JS SCENE SETUP
+    // ==========================================
+    let scene, camera, renderer;
+    let bowGroup, bowUpperLimb, bowLowerLimb, bowString, arrowMeshInBow;
+
+    function initThreeJS() {
+      const canvas = document.getElementById('three-canvas');
+      renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+      scene = new THREE.Scene();
+
+      // Perspective Camera matching aspect ratio
+      camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+      camera.position.set(0, 0, 10);
+
+      // Lighting
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+      dirLight.position.set(5, 10, 7);
+      scene.add(dirLight);
+
+      build3DBow();
+
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function onWindowResize() {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // Procedural Construction of Realistic 3D Bow
+    function build3DBow() {
+      bowGroup = new THREE.Group();
+
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.4, metalness: 0.1 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.2, metalness: 0.8 });
+      const stringMat = new THREE.LineBasicMaterial({ color: 0xffffff, linewidth: 2 });
+
+      // Handle / Grip Center
+      const gripGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.6, 16);
+      const gripMesh = new THREE.Mesh(gripGeo, woodMat);
+      bowGroup.add(gripMesh);
+
+      // Decorative Gold Rings
+      const ringGeo = new THREE.TorusGeometry(0.085, 0.015, 8, 16);
+      const ringTop = new THREE.Mesh(ringGeo, goldMat);
+      ringTop.position.y = 0.3;
+      ringTop.rotation.x = Math.PI / 2;
+      bowGroup.add(ringTop);
+
+      const ringBottom = ringTop.clone();
+      ringBottom.position.y = -0.3;
+      bowGroup.add(ringBottom);
+
+      // Curved Limbs (S-Curve Recurve shape via Curve)
+      // Upper Limb
+      const upperCurve = new THREE.CubicBezierCurve3(
+        new THREE.Vector3(0, 0.3, 0),
+        new THREE.Vector3(-0.2, 0.9, 0),
+        new THREE.Vector3(0.2, 1.4, 0),
+        new THREE.Vector3(0.0, 1.8, 0)
+      );
+      const upperGeo = new THREE.TubeGeometry(upperCurve, 20, 0.04, 8, false);
+      bowUpperLimb = new THREE.Mesh(upperGeo, woodMat);
+      bowGroup.add(bowUpperLimb);
+
+      // Lower Limb
+      const lowerCurve = new THREE.CubicBezierCurve3(
+        new THREE.Vector3(0, -0.3, 0),
+        new THREE.Vector3(-0.2, -0.9, 0),
+        new THREE.Vector3(0.2, -1.4, 0),
+        new THREE.Vector3(0.0, -1.8, 0)
+      );
+      const lowerGeo = new THREE.TubeGeometry(lowerCurve, 20, 0.04, 8, false);
+      bowLowerLimb = new THREE.Mesh(lowerGeo, woodMat);
+      bowGroup.add(bowLowerLimb);
+
+      // Bow String (Line with 3 vertices: Upper Tip -> Pull Point -> Lower Tip)
+      const stringGeo = new THREE.BufferGeometry();
+      const stringPositions = new Float32Array([
+        0.0, 1.8, 0.0,  // Upper tip
+        0.0, 0.0, 0.0,  // Dynamic Pull center
+        0.0, -1.8, 0.0  // Lower tip
+      ]);
+      stringGeo.setAttribute('position', new THREE.BufferAttribute(stringPositions, 3));
+      bowString = new THREE.Line(stringGeo, stringMat);
+      bowGroup.add(bowString);
+
+      // Arrow Mesh loaded inside Bow during pull preview
+      arrowMeshInBow = createArrowMesh();
+      arrowMeshInBow.visible = false;
+      bowGroup.add(arrowMeshInBow);
+
+      scene.add(bowGroup);
+    }
+
+    // Arrow Mesh Construction Helper
+    function createArrowMesh() {
+      const arrowGroup = new THREE.Group();
+
+      // Shaft
+      const shaftGeo = new THREE.CylinderGeometry(0.02, 0.02, 2.2, 12);
+      const shaftMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.5 });
+      const shaft = new THREE.Mesh(shaftGeo, shaftMat);
+      shaft.rotation.z = Math.PI / 2; // Point forward along X
+      shaft.position.x = -1.1; // Offset center
+      arrowGroup.add(shaft);
+
+      // Arrowhead Cone
+      const headGeo = new THREE.ConeGeometry(0.06, 0.25, 12);
+      const headMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 });
+      const head = new THREE.Mesh(headGeo, headMat);
+      head.rotation.z = -Math.PI / 2;
+      head.position.x = 0.0;
+      arrowGroup.add(head);
+
+      // Fletching / Feathers
+      const featherGeo = new THREE.BoxGeometry(0.3, 0.1, 0.01);
+      const featherMat = new THREE.MeshStandardMaterial({ color: 0xef4444 });
+      const feather1 = new THREE.Mesh(featherGeo, featherMat);
+      feather1.position.x = -2.0;
+      feather1.position.y = 0.06;
+      arrowGroup.add(feather1);
+
+      const feather2 = feather1.clone();
+      feather2.rotation.x = Math.PI / 2;
+      feather2.position.y = 0;
+      feather2.position.z = 0.06;
+      arrowGroup.add(feather2);
+
+      return arrowGroup;
+    }
+
+    // 3D Fruit Mesh Generator (Vibrant Educational Shapes)
+    function createFruit3DMesh(word, type) {
+      const fruitGroup = new THREE.Group();
+
+      // Color selection based on word/type
+      let color = 0xef4444; // Target RED/GREEN
+      if (type === 'TARGET') {
+        color = 0x10b981; // Emerald Green for Target Body Organ
+      } else {
+        color = 0xf59e0b; // Amber/Orange for Distractor
+      }
+
+      // Base Fruit Sphere
+      const fruitGeo = new THREE.DodecahedronGeometry(0.55, 2);
+      const fruitMat = new THREE.MeshStandardMaterial({ color: color, roughness: 0.3, metalness: 0.1 });
+      const fruitMesh = new THREE.Mesh(fruitGeo, fruitMat);
+      fruitGroup.add(fruitMesh);
+
+      // Stem
+      const stemGeo = new THREE.CylinderGeometry(0.03, 0.03, 0.3, 8);
+      const stemMat = new THREE.MeshStandardMaterial({ color: 0x78350f });
+      const stem = new THREE.Mesh(stemGeo, stemMat);
+      stem.position.y = 0.6;
+      fruitGroup.add(stem);
+
+      // Green Leaf
+      const leafGeo = new THREE.ConeGeometry(0.12, 0.3, 8);
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x22c55e });
+      const leaf = new THREE.Mesh(leafGeo, leafMat);
+      leaf.position.set(0.12, 0.65, 0);
+      leaf.rotation.z = -Math.PI / 4;
+      fruitGroup.add(leaf);
+
+      fruitGroup.userData = {
+        word: word,
+        type: type, // 'TARGET' or 'DISTRACTOR'
+        speedY: 0.008 + Math.random() * 0.004,
+        rotSpeed: 0.01 + Math.random() * 0.02
+      };
+
+      return fruitGroup;
+    }
+
+    // ==========================================
+    // 4. MEDIAPIPE HANDS & GESTURE RECOGNITION
+    // ==========================================
+    let cameraUtils = null;
+    let handsTrack = null;
+
+    function initMediaPipe() {
+      const videoElement = document.getElementById('webcam-feed');
+      const skeletonCanvas = document.getElementById('hand-skeleton-canvas');
+      const skeletonCtx = skeletonCanvas.getContext('2d');
+
+      // Resize skeleton canvas to window
+      skeletonCanvas.width = window.innerWidth;
+      skeletonCanvas.height = window.innerHeight;
+
+      handsTrack = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+
+      handsTrack.setOptions({
+        maxNumHands: 2,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+
+      handsTrack.onResults((results) => {
+        processHandResults(results, skeletonCtx, skeletonCanvas.width, skeletonCanvas.height);
+      });
+    }
+
+    // Process Hand Landmarks and Detect Fist / Open / Half Gestures
+    function processHandResults(results, ctx, width, height) {
+      ctx.clearRect(0, 0, width, height);
+
+      state.leftHandPos.detected = false;
+      state.rightHandPos.detected = false;
+
+      if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+        handleHandTrackingLost();
+        updateHandStatusHUD();
+        return;
+      }
+
+      for (let i = 0; i < results.multiHandLandmarks.length; i++) {
+        const landmarks = results.multiHandLandmarks[i];
+        let handedness = results.multiHandedness[i].label; // 'Left' or 'Right'
+
+        // Apply Swap Hands Toggle if enabled
+        if (state.swapHands) {
+          handedness = (handedness === 'Left') ? 'Right' : 'Left';
+        }
+
+        // Draw Skeleton Debug Overlay if enabled
+        if (state.showSkeleton) {
+          drawSkeleton(ctx, landmarks, width, height, handedness);
+        }
+
+        // Wrist position
+        const wristX = landmarks[0].x;
+        const wristY = landmarks[0].y;
+
+        // Note: Camera feed is mirrored horizontally!
+        // In MediaPipe, landmark.x is [0..1] from video frame left.
+        if (handedness === 'Left') { // Player's Bow Hand
+          state.leftHandPos.detected = true;
+          state.leftHandPos.x = wristX;
+          state.leftHandPos.y = wristY;
+        } else if (handedness === 'Right') { // Player's String Pulling Hand
+          state.rightHandPos.detected = true;
+          state.rightHandPos.x = wristX;
+          state.rightHandPos.y = wristY;
+
+          // Gesture Recognition logic for Right Hand
+          state.rightHandGesture = detectGesture(landmarks);
+        }
+      }
+
+      // Process Game Control Mechanics from Hand Inputs
+      processBowInteraction();
+      updateHandStatusHUD();
+    }
+
+    // Gesture Detection: Fist (กำมือ), Open (แบมือ), Half (กึ่งแบ)
+    function detectGesture(landmarks) {
+      const wrist = landmarks[0];
+      const mcp9 = landmarks[9]; // Middle finger MCP
+      const palmSize = Math.hypot(mcp9.x - wrist.x, mcp9.y - wrist.y);
+
+      // Distance from fingertips to wrist
+      const fingerTips = [8, 12, 16, 20];
+      let totalDist = 0;
+      fingerTips.forEach(tipIdx => {
+        const tip = landmarks[tipIdx];
+        totalDist += Math.hypot(tip.x - wrist.x, tip.y - wrist.y);
+      });
+
+      const avgDistRatio = (totalDist / 4) / palmSize;
+
+      if (avgDistRatio < 1.1) {
+        return "FIST"; // กำมือ
+      } else if (avgDistRatio > 1.6) {
+        return "OPEN"; // แบมือ
+      } else {
+        return "HALF"; // กึ่งแบ
+      }
+    }
+
+    // Anti-lost buffer when tracking drops during pull
+    function handleHandTrackingLost() {
+      if (state.isPulling) {
+        // Hold pull state for 0.3s
+        if (!state.pullBufferTimer) {
+          state.pullBufferTimer = setTimeout(() => {
+            if (!state.rightHandPos.detected && state.isPulling) {
+              // Trigger auto release if power exists
+              if (state.lastChargedPower >= 0.2) {
+                fireArrow(state.lastChargedPower);
+              } else {
+                audio.playLowPower();
+                cancelPull();
+              }
+            }
+            state.pullBufferTimer = null;
+          }, 300);
+        }
+      }
+    }
+
+    // Draw Skeleton Lines
+    function drawSkeleton(ctx, landmarks, w, h, handLabel) {
+      const color = (handLabel === 'Left') ? '#38bdf8' : '#f59e0b';
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+
+      // Draw Keypoints
+      landmarks.forEach(pt => {
+        const x = pt.x * w;
+        const y = pt.y * h;
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    // ==========================================
+    // 5. BOW INTERACTION & CHARGE MECHANICS
+    // ==========================================
+    function processBowInteraction() {
+      if (!state.gameRunning) return;
+
+      // REQUIREMENT 4 & 5: Player and Bow MUST stay strictly in Right Half of screen (X >= 0.5)
+      // Mirroring conversion: leftHandPos.x in MediaPipe [0..1].
+      // When mirrored, Screen X = (1.0 - leftHandPos.x).
+      // Screen X must be >= 0.5 (Right half of Screen).
+      // If left hand moves into left half (< 0.5), clamp to 0.5 edge!
+      let rawBowScreenX = 1.0 - state.leftHandPos.x;
+      let clampedBowScreenX = Math.max(0.5, Math.min(0.95, rawBowScreenX));
+      let bowScreenY = state.leftHandPos.y;
+
+      // Map Normalized Screen Coords [0..1] to ThreeJS World Coordinates
+      const bowWorldPos = screenToWorld(clampedBowScreenX, bowScreenY, 0);
+      bowGroup.position.copy(bowWorldPos);
+
+      // Handle Right Hand Pulling Logic
+      if (state.rightHandPos.detected) {
+        let rightScreenX = 1.0 - state.rightHandPos.x;
+        let rightScreenY = state.rightHandPos.y;
+        const rightWorldPos = screenToWorld(rightScreenX, rightScreenY, 0);
+
+        // Distance between Left Hand (Bow) and Right Hand (Pull Hand)
+        const pullDist = bowWorldPos.distanceTo(rightWorldPos);
+
+        // Gestures: Fist = Pulling / Open = Release
+        if (state.rightHandGesture === "FIST" || (state.isPulling && state.rightHandGesture === "HALF")) {
+          // Start or Continue Pulling
+          if (!state.isPulling && pullDist > 0.3) {
+            state.isPulling = true;
+            audio.startChargeSound();
+          }
+
+          if (state.isPulling) {
+            // Calculate charged power (Deadzone < 0.4 -> 0%, Max pull ~ 2.5 units)
+            let rawPower = (pullDist - 0.3) / 2.0;
+            state.pullPower = Math.max(0, Math.min(1.0, rawPower));
+            state.lastChargedPower = state.pullPower;
+
+            audio.updateChargeSound(state.pullPower);
+            updateChargeBarUI(clampedBowScreenX, bowScreenY, state.pullPower);
+
+            // Deform Bow String to pull back towards right hand
+            updateBowStringDeformation(rightWorldPos);
+            arrowMeshInBow.visible = true;
+
+            // Rotate Bow to point towards target screen zone
+            const angle = Math.atan2(rightWorldPos.y - bowWorldPos.y, rightWorldPos.x - bowWorldPos.x);
+            bowGroup.rotation.z = angle + Math.PI; // Face opposite of pull
+          }
+
+        } else if (state.rightHandGesture === "OPEN") {
+          // Release Arrow Gesture Detected!
+          if (state.isPulling) {
+            const powerToUse = (state.pullPower > 0) ? state.pullPower : state.lastChargedPower;
+            if (powerToUse >= 0.25) {
+              fireArrow(powerToUse);
+            } else {
+              audio.playLowPower();
+              setSubNoticeText("⚠️ แรงยิงไม่พอ! ดึงให้ไกลกว่านี้");
+              cancelPull();
+            }
+          }
+        }
+      } else {
+        // If right hand lost tracking during active pull, anti-lost buffer in handleHandTrackingLost handles it.
+      }
+    }
+
+    // Update String vertices in ThreeJS
+    function updateBowStringDeformation(pullWorldPos) {
+      if (!bowString) return;
+      const localPull = bowGroup.worldToLocal(pullWorldPos.clone());
+      const posAttr = bowString.geometry.attributes.position;
+      posAttr.setXYZ(1, localPull.x, localPull.y, localPull.z);
+      posAttr.needsUpdate = true;
+    }
+
+    function resetBowString() {
+      if (!bowString) return;
+      const posAttr = bowString.geometry.attributes.position;
+      posAttr.setXYZ(1, 0, 0, 0);
+      posAttr.needsUpdate = true;
+      arrowMeshInBow.visible = false;
+      bowGroup.rotation.z = 0;
+    }
+
+    function cancelPull() {
+      state.isPulling = false;
+      state.pullPower = 0;
+      audio.stopChargeSound();
+      hideChargeBarUI();
+      resetBowString();
+    }
+
+    // Fire Arrow Physics Object
+    function fireArrow(power) {
+      state.isPulling = false;
+      audio.playArrowRelease();
+      hideChargeBarUI();
+
+      // Create Arrow Instance
+      const arrowMesh = createArrowMesh();
+      arrowMesh.position.copy(bowGroup.position);
+      arrowMesh.rotation.copy(bowGroup.rotation);
+
+      // Speed & Gravity calculations based on power
+      const speed = 0.25 + (power * 0.45);
+      const angle = bowGroup.rotation.z;
+
+      const velocity = new THREE.Vector3(
+        Math.cos(angle) * speed,
+        Math.sin(angle) * speed,
+        0
+      );
+
+      const arrowObj = {
+        mesh: arrowMesh,
+        velocity: velocity,
+        gravity: 0.003 * (1.1 - power), // Low power = higher downward drop
+        state: 'FLYING', // 'FLYING', 'STICK_EDGE', 'STICK_FRUIT', 'FADING'
+        power: power,
+        pinnedFruit: null,
+        fadeTimer: 0
+      };
+
+      scene.add(arrowMesh);
+      state.arrowsList.push(arrowObj);
+
+      resetBowString();
+      setSubNoticeText(`ยิงออกไปแล้ว! แรง ${Math.round(power * 100)}%`);
+    }
+
+    // Convert Screen Normalized [0..1] to ThreeJS 3D Space Position
+    function screenToWorld(screenX, screenY, targetZ = 0) {
+      const vec = new THREE.Vector3(
+        (screenX * 2) - 1,
+        -(screenY * 2) + 1,
+        0.5
+      );
+      vec.unproject(camera);
+      const dir = vec.sub(camera.position).normalize();
+      const distance = (targetZ - camera.position.z) / dir.z;
+      return camera.position.clone().add(dir.multiplyScalar(distance));
+    }
+
+    // Convert ThreeJS 3D Position to Screen Pixel Coords for 2D Floating Labels
+    function worldToScreenPixel(worldPos) {
+      const vec = worldPos.clone();
+      vec.project(camera);
+      const x = (vec.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-(vec.y * 0.5) + 0.5) * window.innerHeight;
+      return { x, y };
+    }
+
+    // ==========================================
+    // 6. FRUIT SPAWNING & GAME FLOW LOGIC
+    // ==========================================
+    function nextQuestion() {
+      if (state.currentQuestionIndex >= TOTAL_QUESTIONS) {
+        finishGame();
+        return;
+      }
+
+      state.currentQuestionIndex++;
+      updateHUDText();
+      audio.playNextQuestion();
+
+      // Clean up previous fruits
+      clearCurrentFruits();
+
+      // Pick 1 Target Body Organ term & 2 Distractor Noun terms
+      const targetWord = BODY_TARGET_WORDS[Math.floor(Math.random() * BODY_TARGET_WORDS.length)];
+      
+      // Pick 2 unique distractor words
+      let d1 = DISTRACTOR_WORDS[Math.floor(Math.random() * DISTRACTOR_WORDS.length)];
+      let d2 = DISTRACTOR_WORDS[Math.floor(Math.random() * DISTRACTOR_WORDS.length)];
+      while (d2 === d1) {
+        d2 = DISTRACTOR_WORDS[Math.floor(Math.random() * DISTRACTOR_WORDS.length)];
+      }
+
+      const questionItems = [
+        { word: targetWord, type: 'TARGET' },
+        { word: d1, type: 'DISTRACTOR' },
+        { word: d2, type: 'DISTRACTOR' }
+      ];
+
+      // Shuffle array positions
+      questionItems.sort(() => Math.random() - 0.5);
+
+      // Separate X lanes inside Left 1/4 Zone (Screen X between 0.05 and 0.22)
+      const lanes = [0.06, 0.14, 0.22];
+      lanes.sort(() => Math.random() - 0.5);
+
+      const labelsContainer = document.getElementById('labels-container');
+
+      questionItems.forEach((item, idx) => {
+        const fruitMesh = createFruit3DMesh(item.word, item.type);
+
+        // Stagger Y positions to prevent overlapping
+        const startScreenX = lanes[idx];
+        const startScreenY = -0.1 - (idx * 0.15); // Above top screen boundary
+
+        const spawnPos = screenToWorld(startScreenX, startScreenY, 0);
+        fruitMesh.position.copy(spawnPos);
+
+        // Create 2D UI Word Label Element
+        const labelEl = document.createElement('div');
+        labelEl.className = 'word-label';
+        labelEl.innerText = item.word;
+        labelsContainer.appendChild(labelEl);
+
+        const fruitObj = {
+          mesh: fruitMesh,
+          labelEl: labelEl,
+          type: item.type,
+          word: item.word,
+          isHit: false
+        };
+
+        scene.add(fruitMesh);
+        state.fruitsList.push(fruitObj);
+
+        if (item.type === 'TARGET') {
+          state.targetFruitObj = fruitObj;
+        }
+      });
+
+      state.questionActive = true;
+      setSubNoticeText(`ข้อที่ ${state.currentQuestionIndex}: ยิงคำกริยาร่างกาย!`);
+    }
+
+    function clearCurrentFruits() {
+      state.fruitsList.forEach(f => {
+        if (f.mesh) scene.remove(f.mesh);
+        if (f.labelEl && f.labelEl.parentNode) f.labelEl.parentNode.removeChild(f.labelEl);
+      });
+      state.fruitsList = [];
+      state.targetFruitObj = null;
+    }
+
+    // Core Animation & Physics Game Loop
+    function gameLoop() {
+      requestAnimationFrame(gameLoop);
+
+      // Render Three.js Scene
+      renderer.render(scene, camera);
+
+      if (!state.gameRunning) return;
+
+      // 1. Update Fruits Falling Physics & 2D Label Position Projections
+      for (let i = state.fruitsList.length - 1; i >= 0; i--) {
+        const fruit = state.fruitsList[i];
+        if (!fruit.isHit) {
+          // Slow downward fall
+          fruit.mesh.position.y -= fruit.mesh.userData.speedY;
+          fruit.mesh.rotation.y += fruit.mesh.userData.rotSpeed;
+
+          // Convert 3D world pos to 2D screen pixels for Label
+          const screenPixel = worldToScreenPixel(fruit.mesh.position);
+          fruit.labelEl.style.left = `${screenPixel.x}px`;
+          fruit.labelEl.style.top = `${screenPixel.y - 35}px`;
+
+          // Check if Target Fruit fell past bottom edge without being shot
+          const bottomScreenWorldPos = screenToWorld(0.1, 1.1, 0); // Y > 1.0 (Below screen)
+          if (fruit.mesh.position.y < bottomScreenWorldPos.y) {
+            if (fruit.type === 'TARGET') {
+              // Deduct points for missing target body organ
+              modifyScore(-5);
+              audio.playTargetFell();
+              setSubNoticeText("❌ -5 กริยาตกพื้น!");
+              showScorePopup("-5", false);
+              
+              // Proceed to next question
+              nextQuestion();
+              return;
+            } else {
+              // Distractor fell off bottom -> simply remove without penalty
+              scene.remove(fruit.mesh);
+              if (fruit.labelEl.parentNode) fruit.labelEl.parentNode.removeChild(fruit.labelEl);
+              state.fruitsList.splice(i, 1);
+            }
+          }
+        }
+      }
+
+      // 2. Update Arrows Physics & Collision Detection
+      for (let i = state.arrowsList.length - 1; i >= 0; i--) {
+        const arrow = state.arrowsList[i];
+
+        if (arrow.state === 'FLYING') {
+          // Apply Velocity & Gravity
+          arrow.mesh.position.add(arrow.velocity);
+          arrow.velocity.y -= arrow.gravity;
+
+          // Update rotation to match trajectory angle
+          const angle = Math.atan2(arrow.velocity.y, arrow.velocity.x);
+          arrow.mesh.rotation.z = angle;
+
+          // Collision Check against Active Fruits
+          for (let j = 0; j < state.fruitsList.length; j++) {
+            const fruit = state.fruitsList[j];
+            if (!fruit.isHit) {
+              const dist = arrow.mesh.position.distanceTo(fruit.mesh.position);
+              if (dist < 0.7) { // Hit registered!
+                fruit.isHit = true;
+                arrow.state = 'STICK_FRUIT';
+                arrow.pinnedFruit = fruit;
+
+                if (fruit.type === 'TARGET') {
+                  // CORRECT HIT (+10)
+                  modifyScore(+10);
+                  audio.playHitTarget();
+                  setSubNoticeText("🎯 +10 ถูกต้อง!");
+                  showScorePopup("+10", true);
+                } else {
+                  // DISTRACTOR HIT (-5)
+                  modifyScore(-5);
+                  audio.playHitDistractor();
+                  setSubNoticeText("❌ -5 คำหลอก!");
+                  showScorePopup("-5", false);
+                }
+                break;
+              }
+            }
+          }
+
+          // Check Left/Top/Bottom Screen Edge Collision
+          const leftBoundaryWorld = screenToWorld(0.01, 0.5, 0);
+          if (arrow.mesh.position.x <= leftBoundaryWorld.x) {
+            arrow.state = 'STICK_EDGE';
+            arrow.fadeTimer = Date.now();
+            audio.playArrowStick();
+          }
+
+        } else if (arrow.state === 'STICK_FRUIT') {
+          // Arrow carries fruit to edge or boundary
+          arrow.mesh.position.add(arrow.velocity.clone().multiplyScalar(0.3));
+          arrow.pinnedFruit.mesh.position.copy(arrow.mesh.position);
+
+          // Update 2D label position while floating
+          const screenPixel = worldToScreenPixel(arrow.pinnedFruit.mesh.position);
+          arrow.pinnedFruit.labelEl.style.left = `${screenPixel.x}px`;
+          arrow.pinnedFruit.labelEl.style.top = `${screenPixel.y - 35}px`;
+
+          const leftBoundaryWorld = screenToWorld(0.01, 0.5, 0);
+          if (arrow.mesh.position.x <= leftBoundaryWorld.x) {
+            arrow.state = 'FADING';
+            arrow.fadeTimer = Date.now();
+            audio.playArrowStick();
+          }
+
+        } else if (arrow.state === 'STICK_EDGE' || arrow.state === 'FADING') {
+          // Wait 1 second then fade and advance
+          if (Date.now() - arrow.fadeTimer > 1000) {
+            scene.remove(arrow.mesh);
+
+            if (arrow.pinnedFruit) {
+              scene.remove(arrow.pinnedFruit.mesh);
+              if (arrow.pinnedFruit.labelEl.parentNode) {
+                arrow.pinnedFruit.labelEl.parentNode.removeChild(arrow.pinnedFruit.labelEl);
+              }
+
+              // If hit target fruit, transition to next question now!
+              if (arrow.pinnedFruit.type === 'TARGET') {
+                state.arrowsList.splice(i, 1);
+                nextQuestion();
+                return;
+              }
+            }
+
+            state.arrowsList.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    // ==========================================
+    // 7. UI EVENT HANDLERS & MODAL MANAGEMENT
+    // ==========================================
+    function setupUIEventListeners() {
+      // Modal System Check Button
+      document.getElementById('btn-check-system').addEventListener('click', startSystemCheck);
+
+      // Start Game Button
+      document.getElementById('btn-start-game').addEventListener('click', startGame);
+
+      // Restart Button
+      document.getElementById('btn-hud-restart').addEventListener('click', restartGame);
+      document.getElementById('btn-play-again').addEventListener('click', restartGame);
+
+      // Utility Toggles
+      document.getElementById('btn-toggle-swap').addEventListener('click', () => {
+        audio.playToggle();
+        state.swapHands = !state.swapHands;
+        const btn = document.getElementById('btn-toggle-swap');
+        const txt = document.getElementById('swap-status-text');
+        btn.className = `toggle-btn ${state.swapHands ? 'active' : 'inactive'} px-3 py-2 rounded-xl border-2 text-xs font-bold flex items-center gap-1.5 shadow-md`;
+        txt.innerText = state.swapHands ? 'เปิด' : 'ปิด';
+      });
+
+      document.getElementById('btn-toggle-skeleton').addEventListener('click', () => {
+        audio.playToggle();
+        state.showSkeleton = !state.showSkeleton;
+        const btn = document.getElementById('btn-toggle-skeleton');
+        const txt = document.getElementById('skeleton-status-text');
+        btn.className = `toggle-btn ${state.showSkeleton ? 'active' : 'inactive'} px-3 py-2 rounded-xl border-2 text-xs font-bold flex items-center gap-1.5 shadow-md`;
+        txt.innerText = state.showSkeleton ? 'เปิด' : 'ปิด';
+      });
+
+      document.getElementById('btn-toggle-sound').addEventListener('click', () => {
+        state.isAudioMuted = !state.isAudioMuted;
+        audio.playMuteToggle();
+        const btn = document.getElementById('btn-toggle-sound');
+        const txt = document.getElementById('sound-status-text');
+        btn.className = `toggle-btn ${!state.isAudioMuted ? 'active' : 'inactive'} px-3 py-2 rounded-xl border-2 text-xs font-bold flex items-center gap-1.5 shadow-md`;
+        txt.innerText = !state.isAudioMuted ? 'เปิด' : 'ปิด';
+      });
+    }
+
+    // System Check Logic
+    async function startSystemCheck() {
+      audio.playCamStart();
+      document.getElementById('system-error-msg').classList.add('hidden');
+
+      // 1. Check Camera
+      const camSpinner = document.getElementById('camera-spinner');
+      const camStatusText = document.getElementById('camera-status-text');
+      camSpinner.classList.remove('hidden');
+      camStatusText.innerText = "กำลังเปิดกล้อง...";
+
+      try {
+        const videoElement = document.getElementById('webcam-feed');
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }
+        });
+        videoElement.srcObject = stream;
+        await videoElement.play();
+
+        camSpinner.classList.add('hidden');
+        camStatusText.className = "text-emerald-400 font-bold flex items-center gap-1";
+        camStatusText.innerText = "✓ พร้อมใช้งาน";
+        audio.playCamReady();
+
+      } catch (err) {
+        camSpinner.classList.add('hidden');
+        camStatusText.className = "text-rose-400 font-bold";
+        camStatusText.innerText = "✕ ไม่สามารถเปิดได้";
+        document.getElementById('system-error-msg').classList.remove('hidden');
+        return;
+      }
+
+      // 2. Check AI Track (MediaPipe)
+      const aiSpinner = document.getElementById('ai-spinner');
+      const aiStatusText = document.getElementById('ai-status-text');
+      aiSpinner.classList.remove('hidden');
+      aiStatusText.innerText = "กำลังโหลด MediaPipe Hands...";
+
+      try {
+        initMediaPipe();
+
+        // Start Camera Utils Frame loop
+        const videoElement = document.getElementById('webcam-feed');
+        cameraUtils = new Camera(videoElement, {
+          onFrame: async () => {
+            await handsTrack.send({ image: videoElement });
+          },
+          width: 1280,
+          height: 720
+        });
+        await cameraUtils.start();
+
+        aiSpinner.classList.add('hidden');
+        aiStatusText.className = "text-emerald-400 font-bold flex items-center gap-1";
+        aiStatusText.innerText = "✓ พร้อมใช้งาน";
+        audio.playAiReady();
+
+        // Reveal Start Game Button
+        audio.playSystemReady();
+        document.getElementById('btn-check-system').classList.add('hidden');
+        document.getElementById('btn-start-game').classList.remove('hidden');
+
+      } catch (err) {
+        aiSpinner.classList.add('hidden');
+        aiStatusText.className = "text-rose-400 font-bold";
+        aiStatusText.innerText = "✕ โหลดล้มเหลว";
+      }
+    }
+
+    function startGame() {
+      audio.playGameStart();
+      document.getElementById('start-modal').classList.add('hidden');
+      document.getElementById('game-hud').classList.remove('hidden');
+
+      state.score = 0;
+      state.currentQuestionIndex = 0;
+      state.gameRunning = true;
+      state.startTime = Date.now();
+
+      // Start HUD Timer Interval
+      if (state.timerInterval) clearInterval(state.timerInterval);
+      state.timerInterval = setInterval(updateTimerHUD, 1000);
+
+      nextQuestion();
+    }
+
+    function restartGame() {
+      audio.playClick();
+      document.getElementById('game-over-modal').classList.add('hidden');
+      document.getElementById('start-modal').classList.remove('hidden');
+      document.getElementById('game-hud').classList.add('hidden');
+
+      state.gameRunning = false;
+      if (state.timerInterval) clearInterval(state.timerInterval);
+
+      clearCurrentFruits();
+      cancelPull();
+    }
+
+    function finishGame() {
+      state.gameRunning = false;
+      if (state.timerInterval) clearInterval(state.timerInterval);
+
+      audio.playGameOver();
+
+      document.getElementById('final-score-text').innerText = state.score;
+      document.getElementById('final-time-text').innerText = formatTime(state.elapsedSeconds);
+
+      document.getElementById('game-over-modal').classList.remove('hidden');
+    }
+
+    // Modify Score with floor at 0
+    function modifyScore(delta) {
+      state.score = Math.max(0, state.score + delta);
+      updateHUDText();
+    }
+
+    function updateHUDText() {
+      document.getElementById('hud-score').innerText = state.score;
+      document.getElementById('hud-question').innerText = `${state.currentQuestionIndex}/${TOTAL_QUESTIONS}`;
+    }
+
+    function updateTimerHUD() {
+      state.elapsedSeconds = Math.floor((Date.now() - state.startTime) / 1000);
+      document.getElementById('hud-timer').innerText = formatTime(state.elapsedSeconds);
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60).toString().padStart(2, '0');
+      const s = (sec % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function setSubNoticeText(msg) {
+      const el = document.getElementById('hud-sub-notice');
+      el.innerText = msg;
+    }
+
+    // Floating Popup Text in Center (+10 / -5) for ~1 sec
+    function showScorePopup(text, isPositive) {
+      const popup = document.getElementById('score-popup');
+      popup.innerText = text;
+      popup.className = `fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 pointer-events-none text-7xl font-extrabold drop-shadow-[0_5px_15px_rgba(0,0,0,0.8)] animate-score-popup ${isPositive ? 'text-emerald-400' : 'text-rose-500'}`;
+      popup.classList.remove('hidden');
+
+      setTimeout(() => {
+        popup.classList.add('hidden');
+      }, 1100);
+    }
+
+    function updateHandStatusHUD() {
+      const el = document.getElementById('hud-hand-status');
+      const leftStr = state.leftHandPos.detected ? "เจอ" : "ไม่พบ";
+      let rightStr = "ไม่พบ";
+
+      if (state.rightHandPos.detected) {
+        if (state.rightHandGesture === 'FIST') rightStr = "กำมือ ✊";
+        else if (state.rightHandGesture === 'OPEN') rightStr = "แบมือ ✋";
+        else rightStr = "กึ่งแบ 🤏";
+      }
+
+      el.innerText = `ซ้าย: ${leftStr} | ขวา: ${rightStr}`;
+    }
+
+    // Vertical Charge Bar UI Positioning
+    function updateChargeBarUI(screenX, screenY, power) {
+      const bar = document.getElementById('charge-bar-container');
+      const fill = document.getElementById('charge-bar-fill');
+      const text = document.getElementById('charge-bar-text');
+
+      const percent = Math.round(power * 100);
+      fill.style.height = `${percent}%`;
+      text.innerText = `${percent}%`;
+
+      // Position bar adjacent to bow in pixels
+      const pixelX = (screenX * window.innerWidth) + 60;
+      const pixelY = (screenY * window.innerHeight) - 90;
+
+      bar.style.left = `${pixelX}px`;
+      bar.style.top = `${pixelY}px`;
+      bar.classList.remove('hidden');
+      bar.style.opacity = '1';
+    }
+
+    function hideChargeBarUI() {
+      const bar = document.getElementById('charge-bar-container');
+      bar.style.opacity = '0';
+      setTimeout(() => bar.classList.add('hidden'), 200);
+    }
+
+    // ==========================================
+    // 8. BOOTSTRAP INITIALIZATION
+    // ==========================================
+    window.onload = function() {
+      initThreeJS();
+      setupUIEventListeners();
+      gameLoop();
+    };
+  </script>
+</body>
+</html>
